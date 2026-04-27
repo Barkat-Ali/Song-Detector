@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>🎧 AI Song Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+
+* { margin:0; padding:0; box-sizing:border-box; font-family:'Poppins',sans-serif; }
+body { height:100vh; display:flex; justify-content:center; align-items:center;
+       background:linear-gradient(135deg,#ff6b6b,#6c5ce7,#00cec9,#ffeaa7);
+       background-size:400% 400%; animation:gradientBG 30s ease infinite; }
+
+
+@keyframes gradientBG { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+@keyframes fadeSlide { from{opacity:0; transform:translateY(15px)} to{opacity:1; transform:translateY(0);} }
+@keyframes fadeIn { from{opacity:0} to{opacity:1} }
+
+
+.app-wrapper { width:95%; max-width:1100px; height:90vh; display:grid; grid-template-columns:1fr 1.2fr; gap:20px; }
+@media(max-width:900px){ .app-wrapper{grid-template-columns:1fr; height:auto;} }
+
+
+.input-container {
+  background:rgba(255,255,255,0.12); border-radius:20px; backdrop-filter:blur(15px);
+  padding:25px; color:#fff; display:flex; flex-direction:column; position:sticky; top:10px;
+}
+
+.input-container h1 { font-size:28px; text-align:center; margin-bottom:20px; }
+.input-container h1 span { color:#00cec9; }
+
+textarea {
+  width:100%; height:160px; padding:12px; border-radius:12px; border:none;
+  resize:none; outline:none; font-size:15px; background:rgba(255,255,255,0.2); color:#fff;
+}
+textarea::placeholder{color:#eee;}
+
+.buttons { display:flex; gap:10px; margin-top:15px; }
+button { flex:1; padding:12px; font-size:15px; font-weight:600; border-radius:10px; border:none; cursor:pointer; transition:.3s; }
+.detect-btn { background:linear-gradient(90deg,#00cec9,#6c5ce7); color:#fff; }
+.clear-btn { background:rgba(255,255,255,0.25); color:#fff; }
+button:hover { transform:translateY(-2px); }
+
+
+#loading { margin-top:12px; font-size:14px; display:none; text-align:center; }
+
+
+.output-container {
+  background:rgba(255,255,255,0.12); border-radius:20px; backdrop-filter:blur(15px);
+  padding:20px; color:#fff; overflow-y:auto;
+}
+.output-container::-webkit-scrollbar { width:8px; }
+.output-container::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.4); border-radius:6px; }
+
+.result { background:rgba(255,255,255,0.15); border-radius:15px; padding:15px; }
+.song-card {
+  margin-top:12px; padding:12px; background:rgba(255,255,255,0.2); border-radius:12px;
+  opacity:0; transform:translateY(15px); transition:all 0.5s ease;
+}
+.song-card.show { opacity:1; transform:translateY(0); }
+
+.song-card:hover { transform:scale(1.03); box-shadow:0 8px 20px rgba(0,0,0,0.3); }
+
+.progress { margin-top:8px; background:rgba(255,255,255,0.25); height:8px; border-radius:10px; overflow:hidden; }
+.progress-bar {
+  height:100%; background:linear-gradient(90deg,#00cec9,#6c5ce7); width:0; border-radius:10px; transition: width 1s ease;
+}
+.confidence { font-size:13px; margin-top:6px; }
+
+a {
+  display:inline-block; margin-top:8px; margin-right:8px; padding:6px 12px;
+  border-radius:8px; text-decoration:none; font-weight:600; background:rgba(255,255,255,0.2); color:#fff; transition:.3s;
+}
+a:hover { background:#fff; color:#6c5ce7; }
+
+.error { color:#ff7675; font-weight:600; text-align:center; padding:20px; font-size:xx-large; animation:fadeIn 0.9s ease; }
+
+/* ---------- RESPONSIVE ---------- */
+@media(max-width:500px){
+  textarea{height:120px;}
+  button{font-size:14px;padding:10px;}
+}
+</style>
+</head>
+
+<body>
+<div class="app-wrapper">
+
+  <!-- INPUT -->
+  <div class="input-container">
+    <h1><span>🎧 AI Song Detector</span></h1>
+
+    <form method="POST" id="lyricsForm">
+      <textarea id="lyrics" name="lyrics" placeholder="Paste song lyrics here..." required></textarea>
+      <div class="buttons">
+        <button type="submit" class="detect-btn">🎵 Detect</button>
+        <button type="button" class="clear-btn" id="clearBtn">♻ Clear</button>
+      </div>
+    </form>
+
+    <div id="loading">⏳ Detecting...</div>
+  </div>
+
+  
+  <div class="output-container" id="results">
+
+    {% if top_matches %}
+      <div class="result">
+        <strong>🎶 Top Matches</strong>
+        {% for song in top_matches %}
+          <div class="song-card" data-delay="{{ loop.index0 * 200 }}">
+            <h3>{{ loop.index }}. {{ song.title }}</h3>
+
+            <div class="progress">
+              <div class="progress-bar" data-value="{{ song.similarity|default(0) }}"></div>
+            </div>
+
+            <div class="confidence">Similarity: {{ song.similarity|default(0) }}%</div>
+
+            {% if song.url %}
+              <a href="{{ song.url }}" target="_blank">🔗 Details</a>
+            {% endif %}
+            <a href="https://www.youtube.com/results?search_query={{ song.title | urlencode }}" target="_blank">🎧 Listen</a>
+          </div>
+        {% endfor %}
+      </div>
+
+    {% elif prediction %}
+      <div class="error">{{ prediction }}</div>
+    {% else %}
+      <div class="result" style="opacity:0.6; text-align:center;">Results will appear here...</div>
+    {% endif %}
+
+  </div>
+</div>
+
+<script>
+const form = document.getElementById('lyricsForm');
+const loading = document.getElementById('loading');
+const clearBtn = document.getElementById('clearBtn');
+const lyrics = document.getElementById('lyrics');
+const results = document.getElementById('results');
+
+form.addEventListener('submit', ()=>{ loading.style.display='block'; });
+
+// Clear/reset button
+clearBtn.addEventListener('click', ()=>{
+  lyrics.value = '';
+  results.innerHTML = '<div class="result" style="opacity:0.6; text-align:center;">Results will appear here...</div>';
+  loading.style.display='none';
+});
+
+// Animate progress bars and song cards dynamically
+function animateResults() {
+  const cards = document.querySelectorAll('.song-card');
+  cards.forEach((card,i)=>{
+    setTimeout(()=>{
+      card.classList.add('show');
+      const bar = card.querySelector('.progress-bar');
+      if(bar){
+        const value = bar.getAttribute('data-value') || 0;
+        bar.style.width = value + '%';
+      }
+    }, i*200); // staggered entrance
+  });
+}
+
+// Animate cards after page load or after new results
+window.addEventListener('load', animateResults);
+</script>
+</body>
+</html>
