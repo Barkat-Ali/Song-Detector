@@ -45,7 +45,7 @@ A tool that detects and identifies songs from audio clips.
 - Run the application:
    
    ```bash
-   python app.py
+   python new_app.py
    ```
 - Open your browser and go to `http://localhost:5000` to use the tool.
 
